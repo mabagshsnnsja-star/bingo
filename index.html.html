@@ -1,0 +1,1337 @@
+/* Hiệu ứng ô số */
+        .bingo-cell {
+            transition: all 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
+            user-select: none;
+            aspect-ratio: 1 / 1;
+            width: 100%;
+            height: 100%;
+        }
+        .bingo-cell:active:not(:disabled) {
+            transform: scale(0.92);
+        }
+
+        /* Chữ cái B I N G O */
+<!-- ... existing code ... -->
+        <div class="flex items-center gap-2">
+            <!-- Hiển thị mã phòng nhanh khi đang trong phòng -->
+            <div id="header-room-badge" class="hidden items-center gap-1.5 px-3 py-1.5 rounded-xl bg-indigo-950/80 border border-indigo-500/40 text-xs font-mono">
+                <span class="text-slate-400">Phòng:</span>
+                <strong id="header-room-code" class="text-amber-400 font-bold tracking-wider">-----</strong>
+                <button onclick="copyRoomCode()" class="ml-1 text-slate-300 hover:text-white transition" title="Sao chép mã phòng">
+                    <i class="fa-regular fa-copy"></i>
+                </button>
+            </div>
+            <!-- Nút bật/tắt âm thanh -->
+            <button id="btn-toggle-sound" onclick="toggleSound()" class="p-2.5 rounded-xl bg-slate-800/80 hover:bg-slate-700 border border-slate-700 text-slate-200 transition flex items-center gap-2 text-sm" title="Bật/Tắt âm thanh">
+                <i id="sound-icon" class="fa-solid fa-volume-high text-emerald-400"></i>
+                <span id="sound-label" class="hidden sm:inline text-xs font-medium">Âm thanh: Bật</span>
+            </button>
+            <!-- Nút rời phòng -->
+            <button id="btn-restart-top" onclick="confirmResetModal(true)" class="hidden p-2.5 rounded-xl bg-slate-800/80 hover:bg-rose-950/60 border border-slate-700 hover:border-rose-700 text-slate-300 hover:text-rose-300 transition text-xs font-medium flex items-center gap-1.5">
+                <i class="fa-solid fa-door-open"></i>
+                <span class="hidden sm:inline">Rời phòng</span>
+            </button>
+        </div>
+    </header>
+<!-- ... existing code ... -->
+    <!-- Modal xác nhận rời phòng (thay thế confirm) -->
+    <div id="reset-modal" class="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm hidden items-center justify-center p-4">
+        <div class="glass-panel rounded-3xl max-w-sm w-full p-6 text-center space-y-5">
+            <div class="w-14 h-14 rounded-2xl bg-rose-500/20 text-rose-400 flex items-center justify-center mx-auto text-2xl">
+                <i class="fa-solid fa-door-open"></i>
+            </div>
+            <div>
+                <h3 class="font-display font-bold text-xl text-white">Rời khỏi phòng chơi?</h3>
+                <p class="text-sm text-slate-300 mt-1">Bạn sẽ thoát khỏi phòng hiện tại và quay về sảnh chính.</p>
+            </div>
+            <div class="grid grid-cols-2 gap-3">
+                <button onclick="confirmResetModal(false)" class="py-2.5 px-4 rounded-xl bg-slate-700 hover:bg-slate-600 font-semibold text-sm transition">Ở lại</button>
+                <button onclick="leaveRoom()" class="py-2.5 px-4 rounded-xl bg-rose-600 hover:bg-rose-500 font-semibold text-sm text-white transition">Rời phòng</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- KHU VỰC NỘI DUNG CHÍNH -->
+    <main class="w-full max-w-4xl mx-auto flex-1 flex flex-col justify-center">
+
+        <!-- 1. MÀN HÌNH SẢNH CHÍNH (TẠO PHÒNG / VÀO PHÒNG) -->
+        <section id="screen-start" class="glass-panel rounded-3xl p-6 sm:p-10 max-w-xl mx-auto w-full space-y-6">
+            <div class="text-center space-y-2">
+                <div class="inline-flex items-center justify-center gap-1.5 mb-2">
+                    <span class="w-9 h-9 rounded-lg bg-indigo-600 font-display font-black flex items-center justify-center text-lg shadow">B</span>
+                    <span class="w-9 h-9 rounded-lg bg-purple-600 font-display font-black flex items-center justify-center text-lg shadow">I</span>
+                    <span class="w-9 h-9 rounded-lg bg-pink-600 font-display font-black flex items-center justify-center text-lg shadow">N</span>
+                    <span class="w-9 h-9 rounded-lg bg-amber-500 font-display font-black flex items-center justify-center text-lg shadow">G</span>
+                    <span class="w-9 h-9 rounded-lg bg-emerald-500 font-display font-black flex items-center justify-center text-lg shadow">O</span>
+                </div>
+                <h2 class="font-display font-black text-3xl sm:text-4xl text-white">BINGO ONLINE 2 NGƯỜI</h2>
+                <p class="text-slate-300 text-sm">Kết nối 2 thiết bị khác nhau • Đấu trí ma trận 5x5 thời gian thực</p>
+            </div>
+
+            <!-- Nhập tên người chơi -->
+            <div class="bg-slate-900/60 p-4 rounded-2xl border border-indigo-500/30">
+                <label class="block text-xs font-semibold uppercase tracking-wider text-indigo-400 mb-1.5">
+                    <i class="fa-solid fa-user-astronaut mr-1"></i> Tên hiển thị của bạn
+                </label>
+                <input type="text" id="input-player-name" maxlength="16" placeholder="Nhập tên của bạn (VD: Minh Anh)"
+                    class="w-full bg-slate-800/90 border border-slate-700 focus:border-indigo-500 rounded-xl px-4 py-3 text-white font-semibold outline-none transition">
+            </div>
+
+            <!-- Tạo phòng mới hoặc Vào phòng bằng mã -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <!-- Cột 1: Tạo phòng -->
+                <div class="bg-slate-900/50 p-4 rounded-2xl border border-slate-700/80 flex flex-col justify-between space-y-3">
+                    <div>
+                        <div class="text-xs font-bold uppercase text-emerald-400 mb-1">Chủ phòng</div>
+                        <p class="text-xs text-slate-300">Tạo phòng mới và gửi mã phòng gồm 5 ký tự cho bạn bè.</p>
+                    </div>
+                    <button id="btn-create-room" onclick="createOnlineRoom()"
+                        class="w-full py-3.5 px-4 rounded-xl bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-500 hover:to-purple-500 text-white font-display font-extrabold text-sm shadow-lg transition flex items-center justify-center gap-2">
+                        <i class="fa-solid fa-plus-circle"></i>
+                        <span>Tạo phòng mới</span>
+                    </button>
+                </div>
+
+                <!-- Cột 2: Vào phòng -->
+                <div class="bg-slate-900/50 p-4 rounded-2xl border border-slate-700/80 flex flex-col justify-between space-y-3">
+                    <div>
+                        <div class="text-xs font-bold uppercase text-amber-400 mb-1">Tham gia</div>
+                        <input type="text" id="input-room-code" maxlength="5" placeholder="MÃ PHÒNG"
+                            oninput="this.value = this.value.toUpperCase().replace(/[^A-Z0-9]/g, '')"
+                            class="w-full bg-slate-800 border border-slate-600 focus:border-amber-400 rounded-xl px-3 py-2 text-center font-mono font-black text-lg tracking-widest text-amber-300 uppercase outline-none">
+                    </div>
+                    <button id="btn-join-room" onclick="joinOnlineRoom()"
+                        class="w-full py-3.5 px-4 rounded-xl bg-gradient-to-r from-amber-500 to-orange-600 hover:from-amber-400 hover:to-orange-500 text-slate-950 font-display font-extrabold text-sm shadow-lg transition flex items-center justify-center gap-2">
+                        <i class="fa-solid fa-right-to-bracket"></i>
+                        <span>Vào phòng</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Tóm tắt luật chơi -->
+            <div class="bg-slate-900/50 rounded-2xl p-4 border border-slate-800 space-y-2 text-xs text-slate-300">
+                <h3 class="font-bold text-white flex items-center gap-2">
+                    <i class="fa-solid fa-book-open text-amber-400"></i> Luật chơi trực tuyến:
+                </h3>
+                <ul class="space-y-1 list-disc list-inside text-slate-300">
+                    <li>Mỗi người tự sắp xếp bí mật các số từ <strong class="text-white">1 đến 25</strong> trên thiết bị của mình.</li>
+                    <li>Hệ thống chọn ngẫu nhiên người đi trước; mỗi lượt có <strong class="text-amber-400">25 giây</strong> để chọn 1 số.</li>
+                    <li>Số được chọn tự động khoanh tròn trên <strong class="text-white">cả 2 thiết bị</strong>.</li>
+                    <li>Hoàn thành mỗi <strong class="text-emerald-400">hàng ngang hoặc hàng dọc</strong> mở khóa lần lượt chữ <strong class="text-pink-400">B - I - N - G - O</strong>. Ai đủ 5 chữ trước sẽ thắng!</li>
+                </ul>
+            </div>
+        </section>
+
+        <!-- 2. MÀN HÌNH PHÒNG CHỜ & THIẾT LẬP BẢNG 5x5 -->
+        <section id="screen-setup" class="hidden glass-panel rounded-3xl p-5 sm:p-8 max-w-2xl mx-auto w-full space-y-5">
+            <!-- Thanh thông tin mã phòng & Trạng thái 2 người chơi -->
+            <div class="bg-slate-900/80 rounded-2xl p-4 border border-indigo-500/30 space-y-3">
+                <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-800">
+                    <div class="flex items-center gap-2">
+                        <span class="text-xs text-slate-400 uppercase font-semibold">Mã phòng:</span>
+                        <span id="lobby-room-code" class="font-mono font-black text-xl sm:text-2xl text-amber-400 tracking-widest bg-slate-800 px-3 py-1 rounded-xl border border-amber-500/30">-----</span>
+                        <button onclick="copyRoomCode()" class="px-3 py-1.5 rounded-xl bg-indigo-600/30 hover:bg-indigo-600/50 border border-indigo-500/40 text-indigo-200 text-xs font-semibold transition flex items-center gap-1.5">
+                            <i class="fa-regular fa-copy"></i>
+                            <span>Sao chép</span>
+                        </button>
+                    </div>
+                    <div id="lobby-connection-status" class="text-xs font-semibold text-amber-400 flex items-center gap-1.5">
+                        <i class="fa-solid fa-spinner fa-spin"></i>
+                        <span>Đang chờ người chơi thứ 2...</span>
+                    </div>
+                </div>
+
+                <!-- Trạng thái sẵn sàng của 2 người -->
+                <div class="grid grid-cols-2 gap-3 text-xs sm:text-sm">
+                    <div class="bg-slate-800/70 p-3 rounded-xl border border-slate-700 flex items-center justify-between gap-2">
+                        <div class="truncate">
+                            <div class="text-[10px] uppercase text-indigo-400 font-bold">Người chơi 1</div>
+                            <div id="lobby-p1-name" class="font-bold text-white truncate">---</div>
+                        </div>
+                        <span id="lobby-p1-status" class="shrink-0 px-2 py-1 rounded-lg bg-slate-700 text-slate-300 text-[11px] font-bold">Đang xếp bảng</span>
+                    </div>
+                    <div class="bg-slate-800/70 p-3 rounded-xl border border-slate-700 flex items-center justify-between gap-2">
+                        <div class="truncate">
+                            <div class="text-[10px] uppercase text-pink-400 font-bold">Người chơi 2</div>
+                            <div id="lobby-p2-name" class="font-bold text-slate-400 truncate italic">Đang chờ...</div>
+                        </div>
+                        <span id="lobby-p2-status" class="shrink-0 px-2 py-1 rounded-lg bg-slate-700 text-slate-400 text-[11px] font-bold">Chưa vào</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Tiêu đề khu vực xếp bảng cá nhân -->
+            <div class="flex items-center justify-between gap-2">
+                <div>
+                    <h2 class="font-display font-extrabold text-xl sm:text-2xl text-white">
+                        Bảng bí mật của bạn
+                    </h2>
+                    <p class="text-xs text-slate-400">Đối thủ không thể nhìn thấy vị trí các số trên bảng này</p>
+                </div>
+                <div class="text-right bg-slate-900/80 px-3.5 py-2 rounded-2xl border border-slate-700">
+                    <div class="text-[10px] text-slate-400 uppercase font-semibold">Số tiếp theo</div>
+                    <div id="setup-next-num" class="font-display font-black text-2xl text-amber-400 leading-none mt-0.5">1</div>
+                </div>
+            </div>
+
+            <p class="text-xs text-slate-300 flex items-center justify-between bg-slate-900/50 px-3.5 py-2 rounded-xl">
+                <span><i class="fa-solid fa-hand-pointer text-indigo-400 mr-1.5"></i> Nhấp ô trống để điền, nhấp ô đã điền để xóa.</span>
+                <span id="setup-progress-text" class="font-bold text-emerald-400">0/25</span>
+            </p>
+
+            <!-- Lưới 5x5 thiết lập -->
+            <div class="w-full max-w-[340px] sm:max-w-[390px] aspect-square mx-auto p-2.5 sm:p-3 rounded-2xl sm:rounded-3xl bg-slate-900/60 border border-slate-700/70 shadow-inner">
+                <div id="setup-grid" class="grid grid-cols-5 grid-rows-5 gap-2 sm:gap-2.5 w-full h-full">
+                    <!-- Các ô được sinh bằng JS -->
+                </div>
+            </div>
+
+            <!-- Công cụ hỗ trợ điền nhanh -->
+            <div id="setup-tools-row" class="grid grid-cols-2 gap-3 pt-1">
+                <button onclick="randomFillSetup()" class="py-3 px-4 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-200 font-semibold text-sm transition flex items-center justify-center gap-2">
+                    <i class="fa-solid fa-shuffle text-amber-400"></i>
+                    <span>Điền ngẫu nhiên</span>
+                </button>
+                <button onclick="clearSetupBoard()" class="py-3 px-4 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-200 font-semibold text-sm transition flex items-center justify-center gap-2">
+                    <i class="fa-solid fa-eraser text-rose-400"></i>
+                    <span>Xóa bảng</span>
+                </button>
+            </div>
+
+            <button id="btn-confirm-setup" onclick="confirmSetupBoard()" disabled
+                class="w-full py-3.5 rounded-2xl bg-emerald-600 disabled:bg-slate-800 disabled:text-slate-500 disabled:cursor-not-allowed hover:bg-emerald-500 text-white font-display font-extrabold text-lg shadow-lg transition flex items-center justify-center gap-2">
+                <i class="fa-solid fa-circle-check"></i>
+                <span>Xác nhận & Sẵn sàng</span>
+            </button>
+        </section>
+
+        <!-- 3. MÀN HÌNH THI ĐẤU TRỰC TUYẾN -->
+        <section id="screen-game" class="hidden space-y-4 max-w-2xl mx-auto w-full">
+            <!-- Thanh thông tin lượt & Đồng hồ đếm ngược 25s -->
+            <div class="glass-panel rounded-3xl p-4 sm:p-5 space-y-3.5">
+                <div class="flex items-center justify-between gap-3">
+                    <div class="flex items-center gap-3 min-w-0">
+                        <div id="turn-avatar" class="w-12 h-12 rounded-2xl bg-indigo-600 flex items-center justify-center font-display font-black text-xl text-white shrink-0 shadow-md">
+                            <i class="fa-solid fa-bolt"></i>
+                        </div>
+                        <div class="min-w-0">
+                            <div id="turn-status-label" class="text-xs text-emerald-400 font-bold uppercase tracking-wider">ĐẾN LƯỢT CỦA BẠN</div>
+                            <h2 id="turn-player-name" class="font-display font-black text-xl sm:text-2xl text-white truncate">
+                                Người chơi 1
+                            </h2>
+                        </div>
+                    </div>
+
+                    <!-- Đồng hồ đếm ngược 25s đồng bộ -->
+                    <div class="text-right shrink-0 bg-slate-900/80 px-4 py-2 rounded-2xl border border-slate-700/80">
+                        <div class="text-[11px] text-slate-400 font-semibold uppercase">Thời gian</div>
+                        <div id="timer-display" class="font-display font-black text-2xl sm:text-3xl text-emerald-400 leading-none mt-0.5">
+                            25s
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Thanh tiến trình thời gian -->
+                <div class="w-full h-2.5 bg-slate-900 rounded-full overflow-hidden p-0.5 border border-slate-800">
+                    <div id="timer-bar" class="h-full rounded-full bg-gradient-to-r from-emerald-400 to-teal-500 transition-all duration-300 ease-linear" style="width: 100%;"></div>
+                </div>
+
+                <!-- Thanh chữ cái B - I - N - G - O của BẠN và ĐỐI THỦ -->
+                <div class="pt-1 grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <!-- Tiến độ của bạn -->
+                    <div class="bg-slate-900/60 p-3 rounded-2xl border border-indigo-500/30 space-y-2">
+                        <div class="flex items-center justify-between text-xs">
+                            <span class="font-bold text-indigo-300 truncate" id="my-progress-name">Bạn</span>
+                            <span class="text-slate-400 font-semibold" id="my-progress-count">0/5 chữ</span>
+                        </div>
+                        <div class="flex items-center justify-between gap-1.5" id="bingo-letters-bar">
+                            <div class="bingo-letter flex-1 h-10 rounded-xl bg-slate-800/90 border border-slate-700 flex items-center justify-center font-display font-black text-lg text-slate-500">B</div>
+                            <div class="bingo-letter flex-1 h-10 rounded-xl bg-slate-800/90 border border-slate-700 flex items-center justify-center font-display font-black text-lg text-slate-500">I</div>
+                            <div class="bingo-letter flex-1 h-10 rounded-xl bg-slate-800/90 border border-slate-700 flex items-center justify-center font-display font-black text-lg text-slate-500">N</div>
+                            <div class="bingo-letter flex-1 h-10 rounded-xl bg-slate-800/90 border border-slate-700 flex items-center justify-center font-display font-black text-lg text-slate-500">G</div>
+                            <div class="bingo-letter flex-1 h-10 rounded-xl bg-slate-800/90 border border-slate-700 flex items-center justify-center font-display font-black text-lg text-slate-500">O</div>
+                        </div>
+                    </div>
+
+                    <!-- Tiến độ của đối thủ -->
+                    <div class="bg-slate-900/60 p-3 rounded-2xl border border-pink-500/30 space-y-2">
+                        <div class="flex items-center justify-between text-xs">
+                            <span class="font-bold text-pink-300 truncate" id="opp-progress-name">Đối thủ</span>
+                            <span class="text-slate-400 font-semibold" id="opp-progress-count">0/5 chữ</span>
+                        </div>
+                        <div class="flex items-center justify-between gap-1.5" id="opp-bingo-letters-bar">
+                            <div class="bingo-letter flex-1 h-10 rounded-xl bg-slate-800/90 border border-slate-700 flex items-center justify-center font-display font-black text-lg text-slate-500">B</div>
+                            <div class="bingo-letter flex-1 h-10 rounded-xl bg-slate-800/90 border border-slate-700 flex items-center justify-center font-display font-black text-lg text-slate-500">I</div>
+                            <div class="bingo-letter flex-1 h-10 rounded-xl bg-slate-800/90 border border-slate-700 flex items-center justify-center font-display font-black text-lg text-slate-500">N</div>
+                            <div class="bingo-letter flex-1 h-10 rounded-xl bg-slate-800/90 border border-slate-700 flex items-center justify-center font-display font-black text-lg text-slate-500">G</div>
+                            <div class="bingo-letter flex-1 h-10 rounded-xl bg-slate-800/90 border border-slate-700 flex items-center justify-center font-display font-black text-lg text-slate-500">O</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Bảng 5x5 cá nhân của thiết bị này -->
+            <div class="glass-panel rounded-3xl p-4 sm:p-6">
+                <div class="flex items-center justify-between text-xs mb-3.5 px-1">
+                    <span id="board-instruction-text" class="text-emerald-400 font-semibold">
+                        <i class="fa-solid fa-hand-pointer mr-1"></i> Đến lượt bạn! Hãy chọn 1 số trên bảng:
+                    </span>
+                    <span class="text-slate-400 shrink-0 ml-2">Số vừa gọi: <strong id="last-called-badge" class="text-amber-400 font-display font-black text-base ml-1">--</strong></span>
+                </div>
+                <div class="w-full max-w-[350px] sm:max-w-[410px] aspect-square mx-auto p-2.5 sm:p-3.5 rounded-2xl sm:rounded-3xl bg-slate-900/65 border border-slate-700/70 shadow-inner">
+                    <div id="game-grid" class="grid grid-cols-5 grid-rows-5 gap-2 sm:gap-2.5 w-full h-full">
+                        <!-- Các ô số của người chơi trên thiết bị này -->
+                    </div>
+                </div>
+            </div>
+
+            <!-- Lịch sử các số đã gọi -->
+            <div class="glass-panel rounded-2xl p-3.5 sm:p-4">
+                <div class="flex items-center justify-between text-xs text-slate-400 mb-2">
+                    <span class="font-semibold uppercase tracking-wider"><i class="fa-solid fa-clock-rotate-left mr-1"></i> Các số đã gọi (<span id="called-count">0</span>/25)</span>
+                    <span>Mới nhất ở bên phải</span>
+                </div>
+                <div id="called-history-list" class="flex items-center gap-1.5 overflow-x-auto custom-scroll pb-1 min-h-[34px]">
+                    <span class="text-xs text-slate-500 italic">Chưa có số nào được gọi...</span>
+                </div>
+            </div>
+        </section>
+
+        <!-- 4. MÀN HÌNH KẾT THÚC & MỞ KHÓA SO SÁNH HAI BẢNG -->
+        <section id="screen-gameover" class="hidden glass-panel rounded-3xl p-5 sm:p-8 w-full space-y-6">
+            <div class="text-center space-y-2">
+                <div class="inline-flex items-center justify-center w-16 h-16 rounded-3xl bg-gradient-to-tr from-amber-400 to-orange-500 text-slate-950 text-3xl shadow-xl mb-1">
+                    <i class="fa-solid fa-trophy"></i>
+                </div>
+                <div class="text-xs font-bold uppercase tracking-widest text-amber-400">CHIẾN THẮNG CHUNG CUỘC</div>
+                <h2 id="winner-title" class="font-display font-black text-3xl sm:text-4xl text-white">
+                    Người chơi 1 BINGO!
+                </h2>
+                <p id="winner-subtitle" class="text-sm text-slate-300">
+                    Hoàn thành đủ 5 chữ B-I-N-G-O! Bảng số của cả hai người chơi đã được mở khóa.
+                </p>
+            </div>
+
+            <!-- Hiển thị song song 2 bảng để đối chiếu -->
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
+                <!-- Bảng Người chơi 1 -->
+                <div id="final-card-p1" class="bg-slate-900/70 rounded-2xl p-4 border border-slate-700 space-y-3">
+                    <div class="flex items-center justify-between">
+                        <h3 id="final-p1-name" class="font-display font-extrabold text-lg text-indigo-400 truncate">Người chơi 1</h3>
+                        <span id="final-p1-bingo" class="px-2.5 py-1 rounded-lg bg-slate-800 font-display font-black text-xs tracking-widest text-amber-400">B-I-N-G-O</span>
+                    </div>
+                    <div class="w-full max-w-[260px] aspect-square mx-auto p-2 rounded-xl bg-slate-950/50 border border-slate-800">
+                        <div id="final-grid-p1" class="grid grid-cols-5 grid-rows-5 gap-1.5 w-full h-full"></div>
+                    </div>
+                </div>
+
+                <!-- Bảng Người chơi 2 -->
+                <div id="final-card-p2" class="bg-slate-900/70 rounded-2xl p-4 border border-slate-700 space-y-3">
+                    <div class="flex items-center justify-between">
+                        <h3 id="final-p2-name" class="font-display font-extrabold text-lg text-pink-400 truncate">Người chơi 2</h3>
+                        <span id="final-p2-bingo" class="px-2.5 py-1 rounded-lg bg-slate-800 font-display font-black text-xs tracking-widest text-amber-400">B-I-N</span>
+                    </div>
+                    <div class="w-full max-w-[260px] aspect-square mx-auto p-2 rounded-xl bg-slate-950/50 border border-slate-800">
+                        <div id="final-grid-p2" class="grid grid-cols-5 grid-rows-5 gap-1.5 w-full h-full"></div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="flex flex-col sm:flex-row items-center justify-center gap-3 pt-2">
+                <button onclick="requestRematchInRoom()" class="w-full sm:w-auto px-8 py-3.5 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-400 hover:to-teal-500 text-white font-display font-extrabold text-base shadow-lg transition flex items-center justify-center gap-2">
+                    <i class="fa-solid fa-rotate-right"></i>
+                    <span>Chơi ván mới trong phòng này</span>
+                </button>
+                <button onclick="leaveRoom()" class="w-full sm:w-auto px-6 py-3.5 rounded-2xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-200 font-semibold text-sm transition">
+                    Về sảnh chính
+                </button>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- Footer nhỏ gọn -->
+    <footer class="w-full max-w-4xl mx-auto text-center text-[11px] text-slate-500 mt-6">
+        BINGO 2 Người Chơi Trực Tuyến • Đồng bộ thời gian thực trên 2 thiết bị
+    </footer>
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, getDoc, setDoc, updateDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // Khởi tạo Firebase từ cấu hình môi trường
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'bingo-2-players-online';
+        const firebaseConfig = JSON.parse(__firebase_config);
+        const app = initializeApp(firebaseConfig);
+        const auth = getAuth(app);
+        const db = getFirestore(app);
+
+        let currentUser = null;
+
+        async function ensureAuth() {
+            if (currentUser) return currentUser;
+            if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                const cred = await signInWithCustomToken(auth, __initial_auth_token);
+                currentUser = cred.user;
+            } else {
+                const cred = await signInAnonymously(auth);
+                currentUser = cred.user;
+            }
+            return currentUser;
+        }
+
+        /**
+         * HỆ THỐNG ÂM THANH WEB AUDIO API (Không cần file ngoài)
+         */
+        class SoundEngine {
+            constructor() {
+                this.enabled = true;
+                this.ctx = null;
+            }
+
+            init() {
+                if (!this.ctx) {
+                    const AudioContext = window.AudioContext || window.webkitAudioContext;
+                    this.ctx = new AudioContext();
+                }
+                if (this.ctx.state === 'suspended') {
+                    this.ctx.resume();
+                }
+            }
+
+            playTone(freq, type = 'sine', duration = 0.15, vol = 0.15, delay = 0) {
+                if (!this.enabled) return;
+                try {
+                    this.init();
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    osc.type = type;
+                    osc.frequency.setValueAtTime(freq, this.ctx.currentTime + delay);
+
+                    gain.gain.setValueAtTime(vol, this.ctx.currentTime + delay);
+                    gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + delay + duration);
+
+                    osc.connect(gain);
+                    gain.connect(this.ctx.destination);
+
+                    osc.start(this.ctx.currentTime + delay);
+                    osc.stop(this.ctx.currentTime + delay + duration);
+                } catch (e) {}
+            }
+
+            click() { this.playTone(520, 'sine', 0.08, 0.12); }
+            placeNumber(num) { this.playTone(350 + (num * 14), 'triangle', 0.12, 0.14); }
+            callNumber() {
+                this.playTone(587.33, 'sine', 0.12, 0.18, 0);
+                this.playTone(880, 'sine', 0.22, 0.18, 0.08);
+            }
+            bingoLetter() {
+                this.playTone(523.25, 'triangle', 0.15, 0.2, 0);
+                this.playTone(659.25, 'triangle', 0.15, 0.2, 0.1);
+                this.playTone(783.99, 'triangle', 0.25, 0.22, 0.2);
+            }
+            tickWarning() { this.playTone(880, 'square', 0.06, 0.06); }
+            winFanfare() {
+                const notes = [523.25, 659.25, 783.99, 1046.50, 783.99, 1046.50];
+                const times = [0, 0.12, 0.24, 0.36, 0.52, 0.66];
+                notes.forEach((n, idx) => this.playTone(n, 'triangle', 0.35, 0.24, times[idx]));
+            }
+        }
+
+        const sound = new SoundEngine();
+
+        window.toggleSound = function () {
+            sound.enabled = !sound.enabled;
+            const icon = document.getElementById('sound-icon');
+            const label = document.getElementById('sound-label');
+            if (sound.enabled) {
+                sound.click();
+                icon.className = 'fa-solid fa-volume-high text-emerald-400';
+                label.textContent = 'Âm thanh: Bật';
+            } else {
+                icon.className = 'fa-solid fa-volume-xmark text-slate-500';
+                label.textContent = 'Âm thanh: Tắt';
+            }
+        };
+
+        /**
+         * TRẠNG THÁI TRỰC TUYẾN & CỤC BỘ
+         */
+        const BINGO_CHARS = ['B', 'I', 'N', 'G', 'O'];
+        const TURN_DURATION = 25; // 25 giây mỗi lượt
+
+        let appState = {
+            roomCode: null,
+            mySlot: null,             // 'p1' hoặc 'p2'
+            localBoard: Array(25).fill(null), // Bảng cá nhân giữ bí mật trên thiết bị này trước khi sẵn sàng
+            isReadyLocked: false,     // Đã bấm Xác nhận & Sẵn sàng chưa
+            roomData: null,           // Dữ liệu phòng đồng bộ từ Firestore
+            unsubscribeRoom: null,
+            timerInterval: null,
+            lastCalledCount: 0,
+            lastMyBingoCount: 0,
+            lastStatus: null,
+            isSubmittingMove: false,
+            autoPickTriggeredForTurn: -1
+        };
+
+        function getRoomDocRef(code) {
+            return doc(db, 'artifacts', appId, 'public', 'data', 'bingo_rooms', code);
+        }
+
+        function generateRoomCode() {
+            const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+            let code = '';
+            for (let i = 0; i < 5; i++) {
+                code += chars.charAt(Math.floor(Math.random() * chars.length));
+            }
+            return code;
+        }
+
+        /**
+         * TIỆN ÍCH GIAO DIỆN & THÔNG BÁO
+         */
+        function showScreen(screenId) {
+            ['screen-start', 'screen-setup', 'screen-game', 'screen-gameover'].forEach(id => {
+                document.getElementById(id).classList.add('hidden');
+            });
+            document.getElementById(screenId).classList.remove('hidden');
+
+            const btnRestartTop = document.getElementById('btn-restart-top');
+            const headerRoomBadge = document.getElementById('header-room-badge');
+            if (screenId === 'screen-start') {
+                btnRestartTop.classList.add('hidden');
+                headerRoomBadge.classList.add('hidden');
+                headerRoomBadge.classList.remove('flex');
+            } else {
+                btnRestartTop.classList.remove('hidden');
+                headerRoomBadge.classList.remove('hidden');
+                headerRoomBadge.classList.add('flex');
+            }
+        }
+
+        let toastTimeout = null;
+        function showToast(message, type = 'info') {
+            const toastBox = document.getElementById('toast-box');
+            const toastText = document.getElementById('toast-text');
+            const toastIcon = document.getElementById('toast-icon');
+
+            toastText.textContent = message;
+            if (type === 'success') {
+                toastIcon.className = 'fa-solid fa-circle-check text-emerald-400';
+            } else if (type === 'warning') {
+                toastIcon.className = 'fa-solid fa-clock text-amber-400';
+            } else if (type === 'bingo') {
+                toastIcon.className = 'fa-solid fa-star text-pink-400';
+            } else if (type === 'error') {
+                toastIcon.className = 'fa-solid fa-circle-exclamation text-rose-400';
+            } else {
+                toastIcon.className = 'fa-solid fa-circle-info text-indigo-400';
+            }
+
+            toastBox.classList.remove('opacity-0', '-translate-y-3');
+            toastBox.classList.add('opacity-100', 'translate-y-0');
+
+            clearTimeout(toastTimeout);
+            toastTimeout = setTimeout(() => {
+                toastBox.classList.remove('opacity-100', 'translate-y-0');
+                toastBox.classList.add('opacity-0', '-translate-y-3');
+            }, 2800);
+        }
+
+        window.copyRoomCode = function () {
+            if (!appState.roomCode) return;
+            sound.click();
+            const tempInput = document.createElement('input');
+            tempInput.value = appState.roomCode;
+            document.body.appendChild(tempInput);
+            tempInput.select();
+            document.execCommand('copy');
+            document.body.removeChild(tempInput);
+            showToast(`Đã sao chép mã phòng: ${appState.roomCode}`, 'success');
+        };
+
+        window.confirmResetModal = function (show) {
+            sound.click();
+            const modal = document.getElementById('reset-modal');
+            if (show) {
+                modal.classList.remove('hidden');
+                modal.classList.add('flex');
+            } else {
+                modal.classList.add('hidden');
+                modal.classList.remove('flex');
+            }
+        };
+
+        window.leaveRoom = function () {
+            sound.click();
+            confirmResetModal(false);
+            if (appState.unsubscribeRoom) {
+                appState.unsubscribeRoom();
+                appState.unsubscribeRoom = null;
+            }
+            clearInterval(appState.timerInterval);
+            appState.roomCode = null;
+            appState.mySlot = null;
+            appState.roomData = null;
+            appState.localBoard = Array(25).fill(null);
+            appState.isReadyLocked = false;
+            showScreen('screen-start');
+        };
+
+        /**
+         * 1. TẠO PHÒNG & VÀO PHÒNG TRỰC TUYẾN (FIRESTORE)
+         */
+        window.createOnlineRoom = async function () {
+            sound.click();
+            const btn = document.getElementById('btn-create-room');
+            btn.disabled = true;
+            btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> <span>Đang tạo...</span>';
+
+            try {
+                const user = await ensureAuth();
+                if (!user) return;
+
+                const rawName = document.getElementById('input-player-name').value.trim();
+                const playerName = rawName || 'Người chơi 1';
+
+                let code = generateRoomCode();
+                let roomRef = getRoomDocRef(code);
+                let snap = await getDoc(roomRef);
+                while (snap.exists()) {
+                    code = generateRoomCode();
+                    roomRef = getRoomDocRef(code);
+                    snap = await getDoc(roomRef);
+                }
+
+                const initialRoom = {
+                    roomCode: code,
+                    status: 'setup', // 'setup' | 'playing' | 'finished'
+                    round: 1,
+                    p1: {
+                        uid: user.uid,
+                        name: playerName,
+                        ready: false,
+                        board: []
+                    },
+                    p2: null,
+                    currentTurn: null,       // 'p1' hoặc 'p2'
+                    turnStartedAt: null,     // timestamp ms
+                    calledNumbers: [],
+                    winner: null,            // 'p1' hoặc 'p2'
+                    createdAt: Date.now()
+                };
+
+                await setDoc(roomRef, initialRoom);
+
+                appState.roomCode = code;
+                appState.mySlot = 'p1';
+                appState.localBoard = Array(25).fill(null);
+                appState.isReadyLocked = false;
+                appState.lastCalledCount = 0;
+                appState.lastMyBingoCount = 0;
+                appState.lastStatus = null;
+
+                subscribeToRoom(code);
+                showToast(`Đã tạo phòng ${code}! Hãy chia sẻ mã cho bạn bè.`, 'success');
+            } catch (err) {
+                console.error(err);
+                showToast('Không thể tạo phòng. Vui lòng thử lại!', 'error');
+            } finally {
+                btn.disabled = false;
+                btn.innerHTML = '<i class="fa-solid fa-plus-circle"></i> <span>Tạo phòng mới</span>';
+            }
+        };
+
+        window.joinOnlineRoom = async function () {
+            sound.click();
+            const code = document.getElementById('input-room-code').value.trim().toUpperCase();
+            if (code.length < 4) {
+                showToast('Vui lòng nhập đầy đủ mã phòng!', 'warning');
+                return;
+            }
+
+            const btn = document.getElementById('btn-join-room');
+            btn.disabled = true;
+            btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> <span>Đang vào...</span>';
+
+            try {
+                const user = await ensureAuth();
+                if (!user) return;
+
+                const roomRef = getRoomDocRef(code);
+                const snap = await getDoc(roomRef);
+
+                if (!snap.exists()) {
+                    showToast('Không tìm thấy mã phòng này!', 'error');
+                    return;
+                }
+
+                const data = snap.data();
+                const rawName = document.getElementById('input-player-name').value.trim();
+
+                // Trường hợp người chơi kết nối lại vào slot cũ của mình
+                if (data.p1 && data.p1.uid === user.uid) {
+                    appState.mySlot = 'p1';
+                } else if (data.p2 && data.p2.uid === user.uid) {
+                    appState.mySlot = 'p2';
+                } else if (!data.p2) {
+                    // Vào slot người chơi 2
+                    const playerName = rawName || 'Người chơi 2';
+                    await updateDoc(roomRef, {
+                        p2: {
+                            uid: user.uid,
+                            name: playerName,
+                            ready: false,
+                            board: []
+                        }
+                    });
+                    appState.mySlot = 'p2';
+                } else {
+                    showToast('Phòng này đã đủ 2 người chơi!', 'error');
+                    return;
+                }
+
+                appState.roomCode = code;
+                appState.localBoard = Array(25).fill(null);
+                appState.isReadyLocked = false;
+                appState.lastCalledCount = 0;
+                appState.lastMyBingoCount = 0;
+                appState.lastStatus = null;
+
+                subscribeToRoom(code);
+                showToast(`Đã tham gia phòng ${code}!`, 'success');
+            } catch (err) {
+                console.error(err);
+                showToast('Lỗi kết nối phòng. Vui lòng thử lại!', 'error');
+            } finally {
+                btn.disabled = false;
+                btn.innerHTML = '<i class="fa-solid fa-right-to-bracket"></i> <span>Vào phòng</span>';
+            }
+        };
+
+        /**
+         * LẮNG NGHE DỮ LIỆU PHÒNG THỜI GIAN THỰC (onSnapshot)
+         */
+        function subscribeToRoom(code) {
+            if (appState.unsubscribeRoom) {
+                appState.unsubscribeRoom();
+            }
+
+            document.getElementById('header-room-code').textContent = code;
+            document.getElementById('lobby-room-code').textContent = code;
+
+            const roomRef = getRoomDocRef(code);
+            appState.unsubscribeRoom = onSnapshot(roomRef, (docSnap) => {
+                if (!docSnap.exists()) {
+                    showToast('Phòng chơi đã đóng!', 'error');
+                    leaveRoom();
+                    return;
+                }
+
+                const data = docSnap.data();
+                handleRoomStateUpdate(data);
+            }, (error) => {
+                console.error('Lỗi đồng bộ phòng:', error);
+                showToast('Mất kết nối đồng bộ phòng!', 'error');
+            });
+        }
+
+        function handleRoomStateUpdate(data) {
+            const prevData = appState.roomData;
+            appState.roomData = data;
+            const mySlot = appState.mySlot;
+            const oppSlot = mySlot === 'p1' ? 'p2' : 'p1';
+            const me = data[mySlot];
+            const opp = data[oppSlot];
+
+            // Nếu vừa bắt đầu ván mới (round tăng lên) -> reset bảng cục bộ
+            if (prevData && data.round > prevData.round) {
+                appState.localBoard = Array(25).fill(null);
+                appState.isReadyLocked = false;
+                appState.lastCalledCount = 0;
+                appState.lastMyBingoCount = 0;
+                appState.autoPickTriggeredForTurn = -1;
+                showToast(`Bắt đầu ván ${data.round}! Hãy xếp bảng mới.`, 'info');
+            }
+
+            // Đồng bộ lại bảng cục bộ nếu đã lưu trên server (trường hợp reload/rejoin)
+            if (me && me.ready && me.board && me.board.length === 25) {
+                appState.localBoard = [...me.board];
+                appState.isReadyLocked = true;
+            }
+
+            // Chủ phòng kiểm tra nếu cả 2 người chơi đã sẵn sàng thì tự động bốc thăm người đi trước & bắt đầu trận
+            if (data.status === 'setup' && mySlot === 'p1' && data.p1?.ready && data.p2?.ready) {
+                const firstTurn = Math.random() < 0.5 ? 'p1' : 'p2';
+                updateDoc(getRoomDocRef(data.roomCode), {
+                    status: 'playing',
+                    currentTurn: firstTurn,
+                    turnStartedAt: Date.now(),
+                    calledNumbers: [],
+                    winner: null
+                }).catch(console.error);
+                return;
+            }
+
+            // Điều hướng màn hình theo trạng thái phòng
+            if (data.status === 'setup') {
+                clearInterval(appState.timerInterval);
+                showScreen('screen-setup');
+                renderLobbyAndSetup(data);
+            } else if (data.status === 'playing') {
+                if (appState.lastStatus !== 'playing') {
+                    sound.bingoLetter();
+                    const starterName = data[data.currentTurn]?.name || 'Người chơi';
+                    showToast(`Trận đấu bắt đầu! ${starterName} đi trước.`, 'bingo');
+                }
+                showScreen('screen-game');
+                renderOnlineGame(data);
+                syncOnlineTurnTimer(data);
+            } else if (data.status === 'finished') {
+                clearInterval(appState.timerInterval);
+                if (appState.lastStatus !== 'finished') {
+                    sound.winFanfare();
+                    launchConfetti();
+                }
+                showScreen('screen-gameover');
+                renderOnlineGameOver(data);
+            }
+
+            appState.lastStatus = data.status;
+        }
+
+        /**
+         * 2. GIAO DIỆN PHÒNG CHỜ & THIẾT LẬP BẢNG 5x5 BÍ MẬT
+         */
+        function renderLobbyAndSetup(data) {
+            const p1 = data.p1;
+            const p2 = data.p2;
+
+            // Trạng thái kết nối phòng
+            const connEl = document.getElementById('lobby-connection-status');
+            if (p1 && p2) {
+                connEl.className = 'text-xs font-semibold text-emerald-400 flex items-center gap-1.5';
+                connEl.innerHTML = '<i class="fa-solid fa-circle-check"></i> <span>Đủ 2 người chơi</span>';
+            } else {
+                connEl.className = 'text-xs font-semibold text-amber-400 flex items-center gap-1.5';
+                connEl.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> <span>Đang chờ người chơi thứ 2...</span>';
+            }
+
+            // Thông tin P1
+            document.getElementById('lobby-p1-name').textContent = p1 ? `${p1.name}${appState.mySlot === 'p1' ? ' (Bạn)' : ''}` : '---';
+            const p1StatusEl = document.getElementById('lobby-p1-status');
+            if (p1?.ready) {
+                p1StatusEl.className = 'shrink-0 px-2 py-1 rounded-lg bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 text-[11px] font-bold';
+                p1StatusEl.textContent = '✓ Sẵn sàng';
+            } else {
+                p1StatusEl.className = 'shrink-0 px-2 py-1 rounded-lg bg-slate-700 text-slate-300 text-[11px] font-bold';
+                p1StatusEl.textContent = 'Đang xếp bảng';
+            }
+
+            // Thông tin P2
+            const p2NameEl = document.getElementById('lobby-p2-name');
+            const p2StatusEl = document.getElementById('lobby-p2-status');
+            if (p2) {
+                p2NameEl.className = 'font-bold text-white truncate';
+                p2NameEl.textContent = `${p2.name}${appState.mySlot === 'p2' ? ' (Bạn)' : ''}`;
+                if (p2.ready) {
+                    p2StatusEl.className = 'shrink-0 px-2 py-1 rounded-lg bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 text-[11px] font-bold';
+                    p2StatusEl.textContent = '✓ Sẵn sàng';
+                } else {
+                    p2StatusEl.className = 'shrink-0 px-2 py-1 rounded-lg bg-slate-700 text-slate-300 text-[11px] font-bold';
+                    p2StatusEl.textContent = 'Đang xếp bảng';
+                }
+            } else {
+                p2NameEl.className = 'font-bold text-slate-400 truncate italic';
+                p2NameEl.textContent = 'Đang chờ vào phòng...';
+                p2StatusEl.className = 'shrink-0 px-2 py-1 rounded-lg bg-slate-800 text-slate-500 text-[11px] font-bold';
+                p2StatusEl.textContent = 'Chưa vào';
+            }
+
+            renderSetupGrid();
+        }
+
+        function getNextAvailableNumber(board) {
+            const used = new Set(board.filter(n => n !== null));
+            for (let i = 1; i <= 25; i++) {
+                if (!used.has(i)) return i;
+            }
+            return null;
+        }
+
+        function renderSetupGrid() {
+            const grid = document.getElementById('setup-grid');
+            const board = appState.localBoard;
+            grid.innerHTML = '';
+
+            const nextNum = getNextAvailableNumber(board);
+            const filledCount = board.filter(n => n !== null).length;
+
+            document.getElementById('setup-next-num').textContent = nextNum ? nextNum : '✓';
+            document.getElementById('setup-progress-text').textContent = `${filledCount}/25`;
+
+            const toolsRow = document.getElementById('setup-tools-row');
+            const btnConfirm = document.getElementById('btn-confirm-setup');
+
+            if (appState.isReadyLocked) {
+                toolsRow.classList.add('opacity-40', 'pointer-events-none');
+                btnConfirm.disabled = true;
+                btnConfirm.className = 'w-full py-3.5 rounded-2xl bg-indigo-600/40 border border-indigo-400/40 text-indigo-200 font-display font-extrabold text-base flex items-center justify-center gap-2';
+                btnConfirm.innerHTML = '<i class="fa-solid fa-hourglass-half fa-spin"></i> <span>Đã sẵn sàng! Đang chờ đối thủ...</span>';
+            } else {
+                toolsRow.classList.remove('opacity-40', 'pointer-events-none');
+                if (filledCount === 25) {
+                    btnConfirm.disabled = false;
+                    btnConfirm.className = 'w-full py-3.5 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white font-display font-extrabold text-lg shadow-lg transition flex items-center justify-center gap-2';
+                    btnConfirm.innerHTML = '<i class="fa-solid fa-circle-check"></i> <span>Xác nhận & Sẵn sàng</span>';
+                } else {
+                    btnConfirm.disabled = true;
+                    btnConfirm.className = 'w-full py-3.5 rounded-2xl bg-slate-800 text-slate-500 cursor-not-allowed font-display font-extrabold text-base flex items-center justify-center gap-2';
+                    btnConfirm.innerHTML = `<i class="fa-solid fa-lock"></i> <span>Điền đủ 25 số để sẵn sàng (thiếu ${25 - filledCount})</span>`;
+                }
+            }
+
+            board.forEach((val, idx) => {
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.disabled = appState.isReadyLocked;
+
+                if (val !== null) {
+                    btn.className = 'bingo-cell aspect-square rounded-xl sm:rounded-2xl bg-gradient-to-br from-indigo-500 to-purple-600 border-2 border-indigo-300/70 text-white font-display font-black text-lg sm:text-2xl shadow-md hover:brightness-110 flex items-center justify-center leading-none';
+                    btn.textContent = val;
+                } else {
+                    btn.className = 'bingo-cell aspect-square rounded-xl sm:rounded-2xl bg-slate-800/80 hover:bg-slate-700/90 border-2 border-dashed border-slate-600 text-slate-500 font-display font-bold text-lg flex items-center justify-center leading-none';
+                    btn.innerHTML = '<span class="text-xs opacity-40">+</span>';
+                }
+
+                btn.onclick = () => handleSetupCellClick(idx);
+                grid.appendChild(btn);
+            });
+        }
+
+        function handleSetupCellClick(idx) {
+            if (appState.isReadyLocked) return;
+            const board = appState.localBoard;
+            if (board[idx] !== null) {
+                sound.click();
+                board[idx] = null;
+            } else {
+                const nextNum = getNextAvailableNumber(board);
+                if (nextNum !== null) {
+                    sound.placeNumber(nextNum);
+                    board[idx] = nextNum;
+                }
+            }
+            renderSetupGrid();
+        }
+
+        window.randomFillSetup = function () {
+            if (appState.isReadyLocked) return;
+            sound.click();
+            const nums = Array.from({ length: 25 }, (_, i) => i + 1);
+            for (let i = nums.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [nums[i], nums[j]] = [nums[j], nums[i]];
+            }
+            appState.localBoard = nums;
+            renderSetupGrid();
+            showToast('Đã điền ngẫu nhiên 25 số!', 'success');
+        };
+
+        window.clearSetupBoard = function () {
+            if (appState.isReadyLocked) return;
+            sound.click();
+            appState.localBoard = Array(25).fill(null);
+            renderSetupGrid();
+        };
+
+        window.confirmSetupBoard = async function () {
+            if (appState.isReadyLocked) return;
+            if (appState.localBoard.filter(n => n !== null).length < 25) return;
+
+            sound.callNumber();
+            appState.isReadyLocked = true;
+            renderSetupGrid();
+
+            try {
+                const roomRef = getRoomDocRef(appState.roomCode);
+                await updateDoc(roomRef, {
+                    [`${appState.mySlot}.board`]: [...appState.localBoard],
+                    [`${appState.mySlot}.ready`]: true
+                });
+                showToast('Đã khóa bảng và sẵn sàng thi đấu!', 'success');
+            } catch (err) {
+                console.error(err);
+                appState.isReadyLocked = false;
+                renderSetupGrid();
+                showToast('Lỗi khi xác nhận bảng. Vui lòng thử lại!', 'error');
+            }
+        };
+
+        /**
+         * 3. LOGIC TÍNH ĐIỂM B-I-N-G-O & THI ĐẤU TRỰC TUYẾN
+         */
+        function evaluateLines(board, calledNumbers) {
+            if (!board || board.length < 25) return [];
+            const calledSet = new Set(calledNumbers || []);
+            const lines = [];
+
+            // 5 hàng ngang
+            for (let r = 0; r < 5; r++) {
+                const indices = [r * 5, r * 5 + 1, r * 5 + 2, r * 5 + 3, r * 5 + 4];
+                if (indices.every(idx => calledSet.has(board[idx]))) {
+                    lines.push({ type: 'row', index: r, cells: indices });
+                }
+            }
+
+            // 5 hàng dọc
+            for (let c = 0; c < 5; c++) {
+                const indices = [c, c + 5, c + 10, c + 15, c + 20];
+                if (indices.every(idx => calledSet.has(board[idx]))) {
+                    lines.push({ type: 'col', index: c, cells: indices });
+                }
+            }
+
+            return lines;
+        }
+
+        function syncOnlineTurnTimer(data) {
+            clearInterval(appState.timerInterval);
+
+            const updateClock = () => {
+                if (!appState.roomData || appState.roomData.status !== 'playing') {
+                    clearInterval(appState.timerInterval);
+                    return;
+                }
+
+                const elapsedSec = Math.floor((Date.now() - (appState.roomData.turnStartedAt || Date.now())) / 1000);
+                const remaining = Math.max(0, TURN_DURATION - elapsedSec);
+
+                const timerDisplay = document.getElementById('timer-display');
+                const timerBar = document.getElementById('timer-bar');
+                timerDisplay.textContent = `${remaining}s`;
+                timerBar.style.width = `${(remaining / TURN_DURATION) * 100}%`;
+
+                if (remaining <= 5) {
+                    timerDisplay.classList.add('urgent-timer');
+                    timerBar.className = 'h-full rounded-full bg-gradient-to-r from-rose-500 to-red-600 transition-all duration-300 ease-linear';
+                    if (remaining > 0 && remaining !== appState.lastWarnedSecond) {
+                        appState.lastWarnedSecond = remaining;
+                        sound.tickWarning();
+                    }
+                } else if (remaining <= 12) {
+                    timerDisplay.classList.remove('urgent-timer');
+                    timerDisplay.className = 'font-display font-black text-2xl sm:text-3xl text-amber-400 leading-none mt-0.5';
+                    timerBar.className = 'h-full rounded-full bg-gradient-to-r from-amber-400 to-orange-500 transition-all duration-300 ease-linear';
+                } else {
+                    timerDisplay.classList.remove('urgent-timer');
+                    timerDisplay.className = 'font-display font-black text-2xl sm:text-3xl text-emerald-400 leading-none mt-0.5';
+                    timerBar.className = 'h-full rounded-full bg-gradient-to-r from-emerald-400 to-teal-500 transition-all duration-300 ease-linear';
+                }
+
+                // Nếu hết 25s và đang là lượt của thiết bị này -> tự động chọn ngẫu nhiên 1 số
+                const turnIndex = (appState.roomData.calledNumbers || []).length;
+                if (remaining === 0 && appState.roomData.currentTurn === appState.mySlot && appState.autoPickTriggeredForTurn !== turnIndex) {
+                    appState.autoPickTriggeredForTurn = turnIndex;
+                    autoPickRandomOnlineNumber();
+                }
+            };
+
+            updateClock();
+            appState.timerInterval = setInterval(updateClock, 400);
+        }
+
+        function autoPickRandomOnlineNumber() {
+            if (!appState.roomData || appState.roomData.status !== 'playing') return;
+            const calledSet = new Set(appState.roomData.calledNumbers || []);
+            const available = [];
+            for (let i = 1; i <= 25; i++) {
+                if (!calledSet.has(i)) available.push(i);
+            }
+            if (available.length > 0) {
+                const randNum = available[Math.floor(Math.random() * available.length)];
+                showToast(`Hết 25 giây! Tự động gọi số ${randNum}`, 'warning');
+                selectOnlineNumber(randNum);
+            }
+        }
+
+        window.selectOnlineNumber = async function (num) {
+            const data = appState.roomData;
+            if (!data || data.status !== 'playing') return;
+            if (data.currentTurn !== appState.mySlot) return;
+            if (appState.isSubmittingMove) return;
+
+            const calledNumbers = data.calledNumbers || [];
+            if (calledNumbers.includes(num)) return;
+
+            appState.isSubmittingMove = true;
+            try {
+                const nextCalled = [...calledNumbers, num];
+                const mySlot = appState.mySlot;
+                const oppSlot = mySlot === 'p1' ? 'p2' : 'p1';
+
+                const myLines = evaluateLines(data[mySlot].board, nextCalled);
+                const oppLines = evaluateLines(data[oppSlot].board, nextCalled);
+
+                const updates = {
+                    calledNumbers: nextCalled
+                };
+
+                // Kiểm tra điều kiện kết thúc (ai đủ >= 5 hàng ngang/dọc)
+                if (myLines.length >= 5 || oppLines.length >= 5) {
+                    // Nếu cả 2 cùng đạt 5 chữ ở cùng 1 con số gọi, người gọi số ở lượt đó thắng
+                    updates.status = 'finished';
+                    updates.winner = myLines.length >= 5 ? mySlot : oppSlot;
+                } else {
+                    updates.currentTurn = oppSlot;
+                    updates.turnStartedAt = Date.now();
+                }
+
+                await updateDoc(getRoomDocRef(data.roomCode), updates);
+            } catch (err) {
+                console.error(err);
+                showToast('Lỗi gửi nước đi. Vui lòng thử lại!', 'error');
+            } finally {
+                appState.isSubmittingMove = false;
+            }
+        };
+
+        function renderOnlineGame(data) {
+            const mySlot = appState.mySlot;
+            const oppSlot = mySlot === 'p1' ? 'p2' : 'p1';
+            const me = data[mySlot];
+            const opp = data[oppSlot];
+            const calledNumbers = data.calledNumbers || [];
+            const isMyTurn = data.currentTurn === mySlot;
+
+            // Hiệu ứng âm thanh & thông báo khi có số mới được gọi
+            if (calledNumbers.length > appState.lastCalledCount) {
+                const newestNum = calledNumbers[calledNumbers.length - 1];
+                sound.callNumber();
+                if (!isMyTurn) {
+                    showToast(`Bạn đã chọn số ${newestNum}!`, 'info');
+                } else {
+                    showToast(`${opp.name} vừa gọi số ${newestNum}!`, 'info');
+                }
+            }
+            appState.lastCalledCount = calledNumbers.length;
+
+            // Tính số hàng/cột hoàn thành của cả 2
+            const myLines = evaluateLines(me.board, calledNumbers);
+            const oppLines = evaluateLines(opp.board, calledNumbers);
+            const myBingoCount = Math.min(myLines.length, 5);
+            const oppBingoCount = Math.min(oppLines.length, 5);
+
+            if (myBingoCount > appState.lastMyBingoCount && myBingoCount < 5) {
+                setTimeout(() => sound.bingoLetter(), 220);
+                showToast(`Chúc mừng! Bạn mở khóa chữ "${BINGO_CHARS[myBingoCount - 1]}"!`, 'bingo');
+            }
+            appState.lastMyBingoCount = myBingoCount;
+
+            // Header thông tin lượt
+            const avatar = document.getElementById('turn-avatar');
+            const statusLabel = document.getElementById('turn-status-label');
+            const turnNameEl = document.getElementById('turn-player-name');
+            const instructionEl = document.getElementById('board-instruction-text');
+
+            if (isMyTurn) {
+                avatar.className = 'w-12 h-12 rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-600 flex items-center justify-center font-display font-black text-xl text-white shrink-0 shadow-md';
+                avatar.innerHTML = '<i class="fa-solid fa-bolt"></i>';
+                statusLabel.className = 'text-xs text-emerald-400 font-bold uppercase tracking-wider';
+                statusLabel.textContent = 'ĐẾN LƯỢT CỦA BẠN';
+                turnNameEl.textContent = `${me.name} (Bạn)`;
+                instructionEl.className = 'text-emerald-400 font-semibold';
+                instructionEl.innerHTML = '<i class="fa-solid fa-hand-pointer mr-1"></i> Nhấp chọn 1 số chưa khoanh trên bảng của bạn!';
+            } else {
+                avatar.className = 'w-12 h-12 rounded-2xl bg-gradient-to-br from-pink-500 to-rose-600 flex items-center justify-center font-display font-black text-xl text-white shrink-0 shadow-md';
+                avatar.innerHTML = '<i class="fa-solid fa-hourglass-half"></i>';
+                statusLabel.className = 'text-xs text-amber-400 font-bold uppercase tracking-wider';
+                statusLabel.textContent = 'ĐANG CHỜ ĐỐI THỦ CHỌN SỐ';
+                turnNameEl.textContent = opp.name;
+                instructionEl.className = 'text-slate-400 font-medium';
+                instructionEl.innerHTML = `<i class="fa-solid fa-spinner fa-spin mr-1"></i> Đang đợi ${opp.name} chọn số...`;
+            }
+
+            // Cập nhật thanh chữ cái B-I-N-G-O của Bạn & Đối thủ
+            document.getElementById('my-progress-name').textContent = `${me.name} (Bạn)`;
+            document.getElementById('my-progress-count').textContent = `${myBingoCount}/5 chữ`;
+            const myLetters = document.getElementById('bingo-letters-bar').children;
+            for (let i = 0; i < 5; i++) {
+                myLetters[i].classList.toggle('active', i < myBingoCount);
+            }
+
+            document.getElementById('opp-progress-name').textContent = opp.name;
+            document.getElementById('opp-progress-count').textContent = `${oppBingoCount}/5 chữ`;
+            const oppLetters = document.getElementById('opp-bingo-letters-bar').children;
+            for (let i = 0; i < 5; i++) {
+                oppLetters[i].classList.toggle('active', i < oppBingoCount);
+            }
+
+            // Render lưới 5x5 của thiết bị này (chỉ hiển thị bảng của chính mình!)
+            const lastNum = calledNumbers.length > 0 ? calledNumbers[calledNumbers.length - 1] : '--';
+            document.getElementById('last-called-badge').textContent = lastNum;
+
+            const completedCellSet = new Set();
+            myLines.forEach(line => line.cells.forEach(idx => completedCellSet.add(idx)));
+            const calledSet = new Set(calledNumbers);
+
+            const grid = document.getElementById('game-grid');
+            grid.innerHTML = '';
+
+            me.board.forEach((num, idx) => {
+                const isMarked = calledSet.has(num);
+                const isCompletedLine = completedCellSet.has(idx);
+                const isLastCalled = num === lastNum;
+
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.textContent = num;
+
+                let classes = 'bingo-cell aspect-square rounded-xl sm:rounded-2xl font-display font-black text-lg sm:text-2xl flex items-center justify-center leading-none border-2 ';
+
+                if (isCompletedLine) {
+                    classes += 'cell-marked cell-line-complete ';
+                } else if (isMarked) {
+                    classes += 'cell-marked ';
+                } else if (isMyTurn) {
+                    classes += 'bg-slate-800/90 hover:bg-emerald-600/40 border-slate-600 hover:border-emerald-400 text-white cursor-pointer shadow ';
+                } else {
+                    classes += 'bg-slate-800/60 border-slate-700/70 text-slate-300 cursor-not-allowed ';
+                }
+
+                if (isLastCalled) {
+                    classes += 'cell-last-called ';
+                }
+
+                btn.className = classes;
+                btn.disabled = isMarked || !isMyTurn || appState.isSubmittingMove;
+
+                if (!isMarked && isMyTurn) {
+                    btn.onclick = () => selectOnlineNumber(num);
+                }
+
+                grid.appendChild(btn);
+            });
+
+            // Lịch sử số đã gọi
+            document.getElementById('called-count').textContent = calledNumbers.length;
+            const historyList = document.getElementById('called-history-list');
+            if (calledNumbers.length === 0) {
+                historyList.innerHTML = '<span class="text-xs text-slate-500 italic">Chưa có số nào được gọi...</span>';
+            } else {
+                historyList.innerHTML = '';
+                calledNumbers.forEach((n, index) => {
+                    const isLatest = index === calledNumbers.length - 1;
+                    const pill = document.createElement('span');
+                    pill.className = isLatest
+                        ? 'shrink-0 w-8 h-8 rounded-lg bg-amber-500 text-slate-950 font-display font-black text-sm flex items-center justify-center shadow'
+                        : 'shrink-0 w-7 h-7 rounded-lg bg-slate-800 text-slate-300 border border-slate-700 font-display font-bold text-xs flex items-center justify-center';
+                    pill.textContent = n;
+                    historyList.appendChild(pill);
+                });
+                historyList.scrollLeft = historyList.scrollWidth;
+            }
+        }
+
+        /**
+         * 4. MÀN HÌNH KẾT THÚC & MỞ KHÓA BẢNG ĐỐI THỦ
+         */
+        function renderOnlineGameOver(data) {
+            const winnerSlot = data.winner;
+            const winnerObj = data[winnerSlot];
+            const calledNumbers = data.calledNumbers || [];
+
+            document.getElementById('winner-title').textContent = `${winnerObj.name} BINGO!`;
+            document.getElementById('winner-subtitle').textContent =
+                `${winnerObj.name} đã thu thập đủ 5 chữ B-I-N-G-O sau ${calledNumbers.length} lượt! Bảng của cả hai đã được mở khóa.`;
+
+            renderFinalPlayerCard(data.p1, 'p1', winnerSlot === 'p1', calledNumbers);
+            renderFinalPlayerCard(data.p2, 'p2', winnerSlot === 'p2', calledNumbers);
+        }
+
+        function renderFinalPlayerCard(playerObj, slotKey, isWinner, calledNumbers) {
+            const idxNum = slotKey === 'p1' ? 1 : 2;
+            const cardEl = document.getElementById(`final-card-p${idxNum}`);
+            const nameEl = document.getElementById(`final-p${idxNum}-name`);
+            const bingoEl = document.getElementById(`final-p${idxNum}-bingo`);
+            const gridEl = document.getElementById(`final-grid-p${idxNum}`);
+
+            const isMe = appState.mySlot === slotKey;
+            const displayName = `${playerObj.name}${isMe ? ' (Bạn)' : ''}`;
+
+            nameEl.innerHTML = isWinner
+                ? `<i class="fa-solid fa-crown text-amber-400 mr-1.5"></i>${displayName}`
+                : displayName;
+
+            cardEl.className = isWinner
+                ? 'bg-slate-900/90 rounded-2xl p-4 border-2 border-amber-400 shadow-xl shadow-amber-500/10 space-y-3'
+                : 'bg-slate-900/60 rounded-2xl p-4 border border-slate-700/80 space-y-3 opacity-95';
+
+            const lines = evaluateLines(playerObj.board, calledNumbers);
+            const count = Math.min(lines.length, 5);
+            const lettersText = BINGO_CHARS.slice(0, count).join('-') || 'Chưa có chữ';
+            bingoEl.textContent = `${lettersText} (${count}/5)`;
+
+            const completedCellSet = new Set();
+            lines.forEach(line => line.cells.forEach(cIdx => completedCellSet.add(cIdx)));
+            const calledSet = new Set(calledNumbers);
+
+            gridEl.innerHTML = '';
+            playerObj.board.forEach((num, idx) => {
+                const isMarked = calledSet.has(num);
+                const isLine = completedCellSet.has(idx);
+
+                const cell = document.createElement('div');
+                cell.textContent = num;
+                let cls = 'aspect-square w-full h-full rounded-lg font-display font-extrabold text-xs sm:text-sm flex items-center justify-center leading-none border ';
+
+                if (isLine) {
+                    cls += 'bg-emerald-500 text-white border-emerald-200 shadow-sm';
+                } else if (isMarked) {
+                    cls += 'bg-amber-500/90 text-white border-amber-300';
+                } else {
+                    cls += 'bg-slate-800 text-slate-400 border-slate-700';
+                }
+
+                cell.className = cls;
+                gridEl.appendChild(cell);
+            });
+        }
+
+        window.requestRematchInRoom = async function () {
+            if (!appState.roomData) return;
+            sound.click();
+            try {
+                const nextRound = (appState.roomData.round || 1) + 1;
+                await updateDoc(getRoomDocRef(appState.roomCode), {
+                    status: 'setup',
+                    round: nextRound,
+                    'p1.ready': false,
+                    'p1.board': [],
+                    'p2.ready': false,
+                    'p2.board': [],
+                    currentTurn: null,
+                    turnStartedAt: null,
+                    calledNumbers: [],
+                    winner: null
+                });
+            } catch (err) {
+                console.error(err);
+                showToast('Không thể tạo ván mới. Vui lòng thử lại!', 'error');
+            }
+        };
+
+        function launchConfetti() {
+            if (typeof confetti !== 'function') return;
+            const end = Date.now() + 2800;
+            (function frame() {
+                confetti({ particleCount: 5, angle: 60, spread: 55, origin: { x: 0 }, colors: ['#f59e0b', '#ec4899', '#6366f1', '#10b981'] });
+                confetti({ particleCount: 5, angle: 120, spread: 55, origin: { x: 1 }, colors: ['#f59e0b', '#ec4899', '#6366f1', '#10b981'] });
+                if (Date.now() < end) requestAnimationFrame(frame);
+            }());
+        }
+    </script>
+</body>
+</html>
